@@ -4,6 +4,16 @@ const { TEMPLATES, setPassword, db, fail, send, token, authed, passwordOk, clean
 const defaults = require('../data/posts.json');
 const newest = (a, b) => (a.date < b.date ? 1 : -1);
 
+// Contenido de una landing creada en el CMS: secciones con texto y video, y tarjetas con imagen
+const cleanSections = b => {
+  const s = (v, n) => String(v ?? '').trim().slice(0, n);
+  const vid = v => { v = s(v, 300); if (v && !/^https:\/\//.test(v)) throw fail(400, 'El enlace del video debe empezar con https://'); return v; };
+  const img = v => { v = String(v ?? ''); if (v && !((/^https:\/\//.test(v) && v.length < 600) || (v.length <= 6e5 && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v)))) throw fail(400, 'Imagen no válida o muy pesada'); return v; };
+  if (!b || !Array.isArray(b.sections) || b.sections.length > 12) throw fail(400, 'Máximo 12 secciones');
+  const d = { sections: b.sections.map(x => { if (!Array.isArray(x.cards) || x.cards.length > 12) throw fail(400, 'Máximo 12 tarjetas por sección'); return { title: s(x.title, 80), text: s(x.text, 3000), video: vid(x.video), cards: x.cards.map(c => ({ title: s(c.title, 80), text: s(c.text, 1500), image: img(c.image), video: vid(c.video) })) }; }) };
+  if (JSON.stringify(d).length > 9e5) throw fail(400, 'La landing pesa demasiado: conecta Blob en Vercel o usa imágenes más pequeñas');
+  return d;
+};
 module.exports = async (req, res) => {
   try {
     // En Vercel la ruta puede llegar como texto ("v1/auth/login") y en local como lista: aceptamos ambas
@@ -24,9 +34,14 @@ module.exports = async (req, res) => {
       // Diagnóstico: solo dice si cada pieza está configurada (nunca muestra valores secretos)
       if (b === 'health') return send(res, 200, { api: true, database: !!(process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL), admin_password: !!process.env.ADMIN_PASSWORD, auth_secret: !!process.env.AUTH_SECRET, blob: !!process.env.BLOB_READ_WRITE_TOKEN });
       if (b === 'landing' && m === 'GET') return send(res, 200, await db.get('landing', defaults));
+      if (b === 'landings' && c && m === 'GET') {
+        const s = blogOf(c), info = (await blogs()).find(x => x.slug === s);
+        if (!info || info.type !== 'landing') throw fail(404, 'Landing no encontrada');
+        return send(res, 200, { slug: s, title: info.title, theme: info.theme, sections: (await db.get('landing_' + s, { sections: [] })).sections });
+      }
       if (b === 'blogs' && c && m === 'GET') {
         const s = blogOf(c), info = (await blogs()).find(x => x.slug === s);
-        if (!info) throw fail(404, 'Blog no encontrado');
+        if (!info || (info.type || 'blog') !== 'blog') throw fail(404, 'Blog no encontrado');
         return send(res, 200, { slug: s, title: info.title, theme: info.theme, posts: (await posts(s)).filter(p => p.status === 'published').sort(newest).map(pub) });
       }
       if (b === 'posts' && !c && m === 'GET')
@@ -96,18 +111,24 @@ module.exports = async (req, res) => {
     if (a === 'landing' && m === 'GET') return send(res, 200, await db.get('landing', defaults));
     if (a === 'landing' && m === 'PUT') { const l = cleanLanding(body); await db.set('landing', l); return send(res, 200, l); }
 
+    if (a === 'landings' && b) {
+      const s = blogOf(b), info = (await blogs()).find(x => x.slug === s);
+      if (!info || info.type !== 'landing') throw fail(404, 'Landing no encontrada');
+      if (m === 'GET') return send(res, 200, await db.get('landing_' + s, { sections: [] }));
+      if (m === 'PUT') { const d = cleanSections(body); await db.set('landing_' + s, d); return send(res, 200, d); }
+    }
     if (a === 'blogs') {
       const list = await blogs(), i = list.findIndex(x => x.slug === b), name = String((body && body.title) || '').trim().slice(0, 60);
       if (!b && m === 'GET') return send(res, 200, list);
       if (!b && m === 'POST') {
         if (!name || !body.slug) throw fail(400, 'Falta el nombre o la dirección del blog');
         const slug = blogOf(body.slug); if (list.some(x => x.slug === slug)) throw fail(409, 'Esa dirección ya existe');
-        const nb = { slug, title: name, theme: cleanTheme({ template: body.template || 'minimal' }), created: new Date().toISOString() };
+        const nb = { slug, type: body.type === 'landing' ? 'landing' : 'blog', title: name, theme: cleanTheme({ template: body.template || 'minimal' }), created: new Date().toISOString() };
         list.push(nb); await db.set('blogs', list); return send(res, 201, nb);
       }
       if (b && i < 0) throw fail(404, 'Blog no encontrado');
       if (b && m === 'PUT') { if (name) list[i].title = name; if (body.theme) list[i].theme = cleanTheme(body.theme); await db.set('blogs', list); return send(res, 200, list[i]); }
-      if (b && m === 'DELETE') { if (b === 'valeria') throw fail(400, 'El blog principal no se puede eliminar'); list.splice(i, 1); await db.set('blogs', list); await db.set(pkey(b), []); return send(res, 200, { deleted: b }); }
+      if (b && m === 'DELETE') { if (b === 'valeria') throw fail(400, 'El blog principal no se puede eliminar'); list.splice(i, 1); await db.set('blogs', list); await db.set(pkey(b), []); await db.set('landing_' + b, { sections: [] }); return send(res, 200, { deleted: b }); }
     }
 
     if (a === 'posts') {

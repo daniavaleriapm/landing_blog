@@ -9,7 +9,7 @@ const resize = (file, max, jpg) => new Promise(ok => { const r = new FileReader(
   c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL(!jpg && file.type === 'image/png' ? 'image/png' : 'image/jpeg', .85)); }; im.src = r.result; }; r.readAsDataURL(file); });
 
 // ---- Navegación: Estadísticas | Contenido | Ajustes (el contenido depende del sitio seleccionado) ----
-const SUB = { blog: ['new', 'pub', 'draft', 'look'], landing: ['about', 'languages', 'events', 'projects'] };
+const SUB = { blog: ['new', 'pub', 'draft', 'look'], landing: ['sections', 'look'], legacy: ['about', 'languages', 'events', 'projects'] };
 let view = { g: 'stats', v: 'stats' };
 function show(g, v) {
   const t = (cur() || {}).type || 'blog', list = g === 'content' ? SUB[t] : [g === 'stats' ? 'stats' : 'settings'];
@@ -135,7 +135,7 @@ function chips(box, value, pick, none) {
 const lum = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
 function applyPanel() {
   const c = cur(), root = document.documentElement.style;
-  const theme = settings.followSite !== false && c && c.type === 'blog' ? c.theme : settings.panelPalette ? { template: settings.panelPalette } : null;
+  const theme = settings.followSite !== false && c && c.type !== 'legacy' ? c.theme : settings.panelPalette ? { template: settings.panelPalette } : null;
   ['--rosa', '--suave', '--cafe', '--cafe2', '--pbg', '--pcard', '--onacc'].forEach(k => root.removeProperty(k));
   if (!theme || (theme.template === 'y2k' && !Object.keys(theme.tokens || {}).length)) return;
   const t = Themes.resolve(theme);
@@ -155,11 +155,11 @@ fill($('#lkhf'), Themes.fonts.map(f => [f, f])); fill($('#lkbf'), Themes.fonts.m
 function setLook(t) { TK.forEach(k => { $('#lk' + k).value = t[k]; }); $('#lkhf').value = t.headingFont; $('#lkbf').value = t.bodyFont; $('#lkr').value = t.radius; }
 const lookTheme = () => ({ template: $('#lkTpl').value, tokens: { ...Object.fromEntries(TK.map(k => [k, $('#lk' + k).value])), headingFont: $('#lkhf').value, bodyFont: $('#lkbf').value, radius: +$('#lkr').value }, decor });
 const preview = () => { const w = $('#lkPrev').contentWindow; if (w) w.postMessage({ type: 'theme', theme: lookTheme() }, location.origin); };
-function drawBlogs() { fill($('#blogSel'), blogs.map(b => [b.slug, b.title])); $('#blogSel').value = blog; $('#seeBlog').href = cur().type === 'blog' && blog !== 'valeria' ? '/b/' + blog : '/blog.html'; }
+function drawBlogs() { fill($('#blogSel'), blogs.map(b => [b.slug, b.title])); $('#blogSel').value = blog; const t = cur().type; $('#seeBlog').textContent = t === 'landing' ? 'Ver esta landing' : 'Ver blog'; $('#seeBlog').href = t === 'landing' ? '/l/' + blog : t === 'blog' && blog !== 'valeria' ? '/b/' + blog : '/blog.html'; }
 function drawLook() {
   const b = cur(); if (!b) return;
   const t = Themes.resolve(b.theme); $('#lkTitle').value = b.title; $('#lkTpl').value = t.template; setLook(t); decor = { bg: '', bgMode: 'cover', stickers: [], ...((b.theme && b.theme.decor) || {}) }; drawDecor();
-  $('#lkOpen').href = '/b/' + b.slug; $('#lkDel').hidden = b.slug === 'valeria'; $('#lkPrev').src = '/b/' + b.slug + '?preview=1';
+  const P = b.type === 'landing' ? '/l/' : '/b/'; $('#lkOpen').href = P + b.slug; $('#lkDel').hidden = b.slug === 'valeria'; $('#lkPrev').src = P + b.slug + '?preview=1';
 }
 async function saveBlog(theme) {
   try { const r = await API.req('/blogs/' + blog, { method: 'PUT', body: { title: $('#lkTitle').value, theme } }, true); Object.assign(cur(), r); drawBlogs(); drawLook(); note('Apariencia guardada.', 'LISTO'); }
@@ -170,14 +170,14 @@ $$('#v-look input[type=color], #v-look select:not(#lkTpl), #lkr').forEach(el => 
 $('#lkSave').onclick = () => saveBlog(lookTheme());
 $('#lkReset').onclick = () => saveBlog({ template: $('#lkTpl').value, tokens: {}, decor });
 $('#lkDel').onclick = async () => { if (!confirm('¿Eliminar este blog y todas sus publicaciones?')) return; try { await API.req('/blogs/' + blog, { method: 'DELETE' }, true); blogs = blogs.filter(b => b.slug !== blog); blog = 'valeria'; drawBlogs(); clear(); await refresh(); drawLook(); } catch (e) { note(e.message); } };
-$('#blogSel').onchange = async e => { blog = e.target.value; clear(); drawBlogs(); if (cur().type === 'blog') drawLook(); applyPanel(); show(view.g, view.v); try { await refresh(); } catch (err) { note(err.message); } };
+$('#blogSel').onchange = async e => { blog = e.target.value; clear(); drawBlogs(); if (cur().type !== 'legacy') drawLook(); applyPanel(); show(view.g, view.v); try { await onSite(); } catch (err) { note(err.message); } };
 $('#newBlog').onclick = () => { $('#nbTitle').value = $('#nbSlug').value = ''; $('#nbErr').textContent = ''; nbTpl = 'y2k'; chips($('#nbPal'), nbTpl, t => { nbTpl = t; }); $('#nbd').showModal(); };
 $('#nbTitle').oninput = e => { $('#nbSlug').value = e.target.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30); };
 $('#nbOk').onclick = async e => {
   e.preventDefault();
   try {
-    const nb = await API.req('/blogs', { method: 'POST', body: { title: $('#nbTitle').value, slug: $('#nbSlug').value, template: nbTpl } }, true);
-    blogs.splice(blogs.length - 1, 0, { type: 'blog', ...nb }); blog = nb.slug; $('#nbd').close(); drawBlogs(); clear(); await refresh(); drawLook(); applyPanel(); show('content', 'look');
+    const nb = await API.req('/blogs', { method: 'POST', body: { title: $('#nbTitle').value, slug: $('#nbSlug').value, template: nbTpl, type: $('#nbType').value } }, true);
+    blogs.splice(blogs.length - 1, 0, { type: 'blog', ...nb }); blog = nb.slug; $('#nbd').close(); drawBlogs(); clear(); ld = { sections: [] }; await onSite(); drawLook(); applyPanel(); show('content', nb.type === 'landing' ? 'sections' : 'look');
   } catch (err) { $('#nbErr').textContent = err.message; }
 };
 
@@ -196,10 +196,41 @@ $('#lkBgDel').onclick = () => { decor.bg = ''; drawDecor(); preview(); };
 $('#lkBgMode').addEventListener('change', e => { decor.bgMode = e.target.value; preview(); });
 $('#lkSkAdd').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (decor.stickers.length >= 6) return note('Máximo 6 stickers.'); const u = await pickImg(f, 240); if (u) { decor.stickers.push({ src: u, pos: 'tr', size: 100 }); drawDecor(); preview(); } };
 
+// ---- LANDINGS NUEVAS: secciones con texto y video, y tarjetas ----
+let ld = { sections: [] };
+const onSite = () => (cur().type === 'landing' ? loadLanding() : refresh());
+async function loadLanding() { try { ld = await API.req('/landings/' + blog, {}, true); } catch (e) { note(e.message); ld = { sections: [] }; } drawSecs(); }
+function drawSecs() {
+  $('#secOpen').href = '/l/' + blog;
+  $('#secs').innerHTML = ld.sections.map((s, i) => `<div class="card"><div class="bar"><button data-a="up" data-s="${i}">↑</button><button data-a="down" data-s="${i}">↓</button><button data-a="del" data-s="${i}">Eliminar sección</button></div>
+    <label>Nombre de la sección <input type="text" data-s="${i}" data-f="title" value="${esc(s.title)}" maxlength="80"></label>
+    <label>Contenido <textarea rows="4" data-s="${i}" data-f="text" maxlength="3000">${esc(s.text)}</textarea></label>
+    <label>Video (enlace de YouTube, Vimeo o .mp4) <input type="text" data-s="${i}" data-f="video" value="${esc(s.video)}"></label>
+    ${s.cards.map((c, j) => `<div class="card"><div class="bar"><button data-a="cdel" data-s="${i}" data-c="${j}">Quitar tarjeta</button></div>
+      <label>Título de la tarjeta <input type="text" data-s="${i}" data-c="${j}" data-f="title" value="${esc(c.title)}" maxlength="80"></label>
+      <label>Texto <textarea rows="3" data-s="${i}" data-c="${j}" data-f="text" maxlength="1500">${esc(c.text)}</textarea></label>
+      <label>Video (opcional) <input type="text" data-s="${i}" data-c="${j}" data-f="video" value="${esc(c.video)}"></label>
+      <div class="row">${c.image ? `<img class="thumb" src="${esc(c.image)}" alt="">` : ''}<label class="btn" style="margin:0">Imagen<input type="file" accept="image/*" hidden data-s="${i}" data-c="${j}" data-f="image"></label></div></div>`).join('')}
+    <button type="button" data-a="cadd" data-s="${i}">+ Agregar tarjeta</button></div>`).join('') || '<p class="empty">Todavía no hay secciones.</p>';
+}
+$('#secs').addEventListener('input', e => { const t = e.target, f = t.dataset.f; if (!f || t.type === 'file') return; const s = ld.sections[t.dataset.s]; (t.dataset.c != null ? s.cards[t.dataset.c] : s)[f] = t.value; });
+$('#secs').addEventListener('change', async e => { const t = e.target; if (t.type !== 'file' || !t.files[0]) return; const u = await pickImg(t.files[0], 900, true); if (u) { ld.sections[t.dataset.s].cards[t.dataset.c].image = u; drawSecs(); } });
+$('#secs').addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, i = +b.dataset.s, arr = ld.sections;
+  if (a === 'cadd') { if (arr[i].cards.length >= 12) return note('Máximo 12 tarjetas por sección.'); arr[i].cards.push({ title: '', text: '', image: '', video: '' }); }
+  else if (a === 'cdel') arr[i].cards.splice(+b.dataset.c, 1);
+  else if (a === 'del') { if (!confirm('¿Eliminar esta sección?')) return; arr.splice(i, 1); }
+  else if (a === 'up' && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
+  else if (a === 'down' && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
+  drawSecs();
+});
+$('#secAdd').onclick = () => { if (ld.sections.length >= 12) return note('Máximo 12 secciones.'); ld.sections.push({ title: 'Nueva sección', text: '', video: '', cards: [] }); drawSecs(); };
+$('#secSave').onclick = async () => { try { ld = await API.req('/landings/' + blog, { method: 'PUT', body: ld }, true); drawSecs(); note('Landing guardada.', 'LISTO'); } catch (e) { note(e.message); } };
+
 // ---- ESTADÍSTICAS ----
 async function loadStats() {
   try {
-    const c = cur(), isBlog = c.type === 'blog', s = await API.req('/stats?site=' + encodeURIComponent(isBlog ? 'b:' + blog : 'l:valeria'), {}, true);
+    const c = cur(), isBlog = c.type === 'blog', s = await API.req('/stats?site=' + encodeURIComponent(isBlog ? 'b:' + blog : c.type === 'landing' ? 'l:' + blog : 'l:valeria'), {}, true);
     const last = s.days[s.days.length - 1], max = Math.max(1, ...s.days.map(d => d.views));
     const kpi = [['Vistas totales', s.total.views], ['Visitantes hoy', last.visitors], ['Vistas (14 días)', s.days.reduce((a, d) => a + d.views, 0)]];
     if (isBlog) kpi.push(['Corazones', s.posts.reduce((a, p) => a + p.hearts, 0)]);
@@ -217,10 +248,10 @@ $('#skip').onchange = e => { try { e.target.checked ? localStorage.setItem('mb-s
 (async () => {
   try {
     const [l, st] = await Promise.all([API.req('/blogs', {}, true), API.req('/settings', {}, true)]);
-    blogs = [...l.map(b => ({ type: 'blog', ...b })), { slug: '@landing', title: 'Mi landing', type: 'landing' }]; settings = st; blog = 'valeria';
+    blogs = [...l.map(b => ({ type: 'blog', ...b })), { slug: '@landing', title: 'Mi landing', type: 'legacy' }]; settings = st; blog = 'valeria';
     drawBlogs(); drawLook(); drawSettings(); applyPanel();
     const [g0, v0] = location.hash.slice(1).split('/'); show(['stats', 'content', 'settings'].includes(g0) ? g0 : 'stats', v0);
-    await Promise.all([refresh(), MiBlogStore.load(true).then(d => { data = d; drawLanding(); })]);
+    await Promise.all([onSite(), MiBlogStore.load(true).then(d => { data = d; drawLanding(); })]);
     say('Conectado ✔ Los cambios se guardan en el servidor.');
   } catch (e) { say('No se pudo cargar: ' + e.message); }
 })();

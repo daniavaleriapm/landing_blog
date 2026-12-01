@@ -1,6 +1,7 @@
 {
   "rewrites": [
     { "source": "/api/v1/:path*", "destination": "/api?path=v1/:path*" },
-    { "source": "/b/:slug", "destination": "/b.html" }
+    { "source": "/b/:slug", "destination": "/b.html" },
+    { "source": "/l/:slug", "destination": "/l.html" }
   ]
 }

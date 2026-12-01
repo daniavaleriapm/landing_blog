@@ -17,7 +17,8 @@
 </header>
 <main>
   <nav class="sub" data-sub="blog"><button data-v="new">Nueva publicación</button><button data-v="pub">Publicadas (<span id="cp">0</span>)</button><button data-v="draft">Borradores (<span id="cd">0</span>)</button><button data-v="look">Apariencia</button></nav>
-  <nav class="sub" data-sub="landing"><button data-v="about">Sobre mi</button><button data-v="languages">Lenguajes</button><button data-v="events">Eventos</button><button data-v="projects">Proyectos</button></nav>
+  <nav class="sub" data-sub="landing"><button data-v="sections">Secciones</button><button data-v="look">Apariencia</button></nav>
+  <nav class="sub" data-sub="legacy"><button data-v="about">Sobre mi</button><button data-v="languages">Lenguajes</button><button data-v="events">Eventos</button><button data-v="projects">Proyectos</button></nav>
 
   <section class="view" id="v-new"><div class="panel">
     <h2 id="ft">Nueva publicación</h2>
@@ -79,6 +80,11 @@
       <button class="primary" id="pwSave" type="button">Cambiar contraseña</button></div>
   </section>
 
+  <section class="view" id="v-sections">
+    <div class="panel"><h2>Secciones de la landing</h2><div id="secs"></div><button type="button" id="secAdd">+ Agregar sección</button></div>
+    <div class="row"><button class="primary" id="secSave" type="button">Guardar landing</button><a class="btn" id="secOpen" href="#" target="_blank">Abrir landing</a></div>
+  </section>
+
   <section class="view" id="v-about"><div class="panel"><h2>Sobre mi</h2>
     <label>Texto <textarea id="aboutText" rows="5"></textarea></label>
     <div class="row"><img id="aboutPhoto" class="thumb" alt=""><label class="btn" for="aboutFile" style="margin:0">Cambiar foto</label><input type="file" accept="image/*" id="aboutFile" hidden></div></div></section>
@@ -87,9 +93,9 @@
   <section class="view" id="v-projects"><div class="panel"><h2>Proyectos</h2><div id="projects"></div><button data-add="projects">+ Agregar proyecto</button></div></section>
 </main>
 <dialog id="nbd"><form method="dialog"><h2>Crear</h2>
-  <label>¿Qué quieres crear? <select id="nbType"><option value="blog">Un blog</option><option value="landing" disabled>Una landing (próximamente)</option></select></label>
+  <label>¿Qué quieres crear? <select id="nbType"><option value="blog">Un blog</option><option value="landing">Una landing</option></select></label>
   <label>Nombre <input type="text" id="nbTitle" maxlength="60"></label>
-  <label>Dirección (tu blog será /b/direccion) <input type="text" id="nbSlug" maxlength="30"></label>
+  <label>Dirección (va en el enlace de tu página) <input type="text" id="nbSlug" maxlength="30"></label>
   <div class="lab">Plantilla o paleta de colores<div class="chips" id="nbPal"></div></div><p id="nbErr" class="err"></p>
   <div class="row"><button class="primary" id="nbOk" value="ok">Crear</button><button value="cancel">Cancelar</button></div></form></dialog>
 <dialog id="dlg"><form method="dialog"><h2 id="dt"></h2><p id="dm" role="alert"></p><button class="primary">ok</button></form></dialog>
