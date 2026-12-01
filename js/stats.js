@@ -2,7 +2,9 @@
 (() => {
   try { if (localStorage.getItem('mb-skip')) return; } catch (e) {} // la dueña puede pedir que no se cuenten sus visitas
   const send = body => fetch('/api/v1/public/views', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
-  send({ page: document.body.dataset.page });
+  if (/preview/.test(location.search)) return; // la vista previa del CMS no cuenta
+  const slug = (location.pathname.match(/^\/b\/([^/]+)/) || [])[1];
+  send({ site: slug ? 'b:' + slug : document.body.dataset.page === 'landing' ? 'l:valeria' : 'b:valeria' });
   const feed = document.getElementById('feed'); if (!feed || !window.IntersectionObserver) return;
   const seen = new Set(), queue = []; let t;
   // Cada publicación cuenta una vista cuando el visitante la ve en pantalla

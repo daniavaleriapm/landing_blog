@@ -9,10 +9,10 @@
 </head>
 <body>
 <header>
-  <h1>Panel de <b>Valeria</b></h1>
-  <div class="blogbar"><select id="blogSel" aria-label="Blog"></select><button id="newBlog" type="button">+ Nuevo blog</button></div>
-  <nav class="tabs" id="main"><button data-g="blog">Blog</button><button data-g="landing">Landing</button><button data-g="stats">Estadísticas</button></nav>
-  <div class="links"><a class="btn" href="index.html" target="_blank">Ver landing</a><a class="btn" href="blog.html" target="_blank">Ver blog</a><button id="out">Salir</button></div>
+  <h1>Panel de <b id="pname">Valeria</b></h1>
+  <div class="blogbar"><select id="blogSel" aria-label="Blog"></select><button id="newBlog" type="button">Crear</button></div>
+  <nav class="tabs" id="main"><button data-g="stats">Estadísticas</button><button data-g="content">Contenido</button><button data-g="settings">Ajustes</button></nav>
+  <div class="links"><a class="btn" href="index.html" target="_blank">Ver landing</a><a class="btn" id="seeBlog" href="blog.html" target="_blank">Ver blog</a><button id="out">Salir</button></div>
   <p id="status" role="status">Conectando…</p>
 </header>
 <main>
@@ -28,7 +28,7 @@
         <button type="button" data-c="bold" title="Negrita"><b>B</b></button><button type="button" data-c="italic" title="Cursiva"><i>I</i></button><button type="button" data-c="underline" title="Subrayado"><u>U</u></button><button type="button" data-c="strikeThrough" title="Tachado"><s>S</s></button>
         <label class="clr" title="Color del texto"><span id="ca">A</span><input type="color" id="fcolor" value="#d1538f"></label>
         <label class="clr" title="Resaltado"><span id="cb">▮</span><input type="color" id="fback" value="#ffe14d"></label>
-        <button type="button" data-c="link" title="Enlace">Enlace</button>
+        <button type="button" data-c="link" title="Enlace">Enlace</button><button type="button" data-c="video" title="Insertar video (YouTube, Vimeo o .mp4)">Video</button>
         <button type="button" data-c="insertUnorderedList" title="Lista con viñetas">• Lista</button><button type="button" data-c="insertOrderedList" title="Lista numerada">1. Lista</button>
         <button type="button" data-c="justifyLeft" title="Izquierda">Izq</button><button type="button" data-c="justifyCenter" title="Centrar">Centro</button><button type="button" data-c="justifyRight" title="Derecha">Der</button>
         <button type="button" data-c="removeFormat" title="Quitar formato">Limpiar</button>
@@ -46,6 +46,9 @@
       <label>Fuente de títulos <select id="lkhf"></select></label>
       <label>Fuente del texto <select id="lkbf"></select></label>
       <label>Esquinas redondeadas <input type="range" id="lkr" min="0" max="40"></label>
+      <div class="lab">Imagen de fondo<div class="row"><img id="lkBgPrev" class="thumb" alt="" hidden><label class="btn" for="lkBg" style="margin:0">Subir imagen</label><input type="file" id="lkBg" accept="image/*" hidden><button type="button" id="lkBgDel">Quitar</button></div></div>
+      <label>Cómo se ve el fondo <select id="lkBgMode"><option value="cover">Cubrir toda la pantalla</option><option value="repeat">Repetir como patrón</option></select></label>
+      <div class="lab">Stickers de decoración (hasta 6)<div id="lkSk"></div><label class="btn" for="lkSkAdd" style="margin:0">+ Agregar sticker</label><input type="file" id="lkSkAdd" accept="image/*" hidden></div>
       <div class="row"><button class="primary" id="lkSave" type="button">Guardar apariencia</button><button id="lkReset" type="button">Restablecer plantilla</button><a class="btn" id="lkOpen" href="#" target="_blank">Abrir blog</a><button id="lkDel" type="button" hidden>Eliminar blog</button></div>
     </div>
     <iframe id="lkPrev" class="prev" title="Vista previa del blog"></iframe>
@@ -54,11 +57,26 @@
   <section class="view" id="v-draft"></section>
 
   <section class="view" id="v-stats">
+    <h2 id="stTitle">Estadísticas</h2>
     <div class="cards" id="kpis"></div>
-    <div class="panel"><h2>Últimos 14 días</h2><div class="chart" id="chart"></div><p class="legend"><i class="b1"></i> Blog <i class="b2"></i> Landing</p></div>
-    <div class="panel"><h2>Publicaciones</h2><div id="topposts"></div></div>
+    <div class="panel"><h2>Últimos 14 días</h2><div class="chart" id="chart"></div><p class="legend"><i class="b1"></i> Vistas por día</p></div>
+    <div class="panel" id="topPanel"><h2>Publicaciones</h2><div id="topposts"></div></div>
     <label class="chk"><input type="checkbox" id="skip"> No contar mis visitas en este navegador</label>
     <small>Cuenta visitas sin guardar tu IP. Los días van en hora UTC.</small>
+  </section>
+
+  <section class="view" id="v-settings">
+    <div class="panel"><h2>Mi panel</h2>
+      <label>Nombre del panel <input type="text" id="stName" maxlength="40"></label>
+      <div class="lab">Paleta de colores del panel<div class="chips" id="stPal"></div></div>
+      <label class="chk"><input type="checkbox" id="stFollow"> Cambiar los colores del panel según el blog seleccionado</label>
+      <button class="primary" id="stSave" type="button">Guardar ajustes</button></div>
+    <div class="panel"><h2>Contraseña</h2>
+      <label>Contraseña actual <input type="password" id="pwCur" autocomplete="current-password"></label>
+      <label>Nueva contraseña (mínimo 8 caracteres) <input type="password" id="pwNew" autocomplete="new-password"></label>
+      <label class="chk"><input type="checkbox" id="pwShow"> Mostrar lo que escribo</label>
+      <p class="hint">Por seguridad la contraseña guardada no se puede mostrar: se guarda cifrada y ni yo puedo leerla. Aquí puedes cambiarla.</p>
+      <button class="primary" id="pwSave" type="button">Cambiar contraseña</button></div>
   </section>
 
   <section class="view" id="v-about"><div class="panel"><h2>Sobre mi</h2>
@@ -68,10 +86,11 @@
   <section class="view" id="v-events"><div class="panel"><h2>Eventos</h2><div id="events"></div><button data-add="events">+ Agregar evento</button></div></section>
   <section class="view" id="v-projects"><div class="panel"><h2>Proyectos</h2><div id="projects"></div><button data-add="projects">+ Agregar proyecto</button></div></section>
 </main>
-<dialog id="nbd"><form method="dialog"><h2>Nuevo blog</h2>
+<dialog id="nbd"><form method="dialog"><h2>Crear</h2>
+  <label>¿Qué quieres crear? <select id="nbType"><option value="blog">Un blog</option><option value="landing" disabled>Una landing (próximamente)</option></select></label>
   <label>Nombre <input type="text" id="nbTitle" maxlength="60"></label>
   <label>Dirección (tu blog será /b/direccion) <input type="text" id="nbSlug" maxlength="30"></label>
-  <label>Plantilla <select id="nbTpl"></select></label><p id="nbErr" class="err"></p>
+  <div class="lab">Plantilla o paleta de colores<div class="chips" id="nbPal"></div></div><p id="nbErr" class="err"></p>
   <div class="row"><button class="primary" id="nbOk" value="ok">Crear</button><button value="cancel">Cancelar</button></div></form></dialog>
 <dialog id="dlg"><form method="dialog"><h2 id="dt"></h2><p id="dm" role="alert"></p><button class="primary">ok</button></form></dialog>
 <script src="js/default-data.js"></script>

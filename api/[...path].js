@@ -1,6 +1,6 @@
 // API de MiBlog (/api/v1/...). Público = solo lectura + corazones. CMS = requiere sesión de la dueña.
 const crypto = require('crypto');
-const { db, fail, send, token, authed, passwordOk, cleanLanding, cleanPost, cleanTheme } = require('../lib/server');
+const { TEMPLATES, setPassword, db, fail, send, token, authed, passwordOk, cleanLanding, cleanPost, cleanTheme } = require('../lib/server');
 const defaults = require('../data/posts.json');
 const newest = (a, b) => (a.date < b.date ? 1 : -1);
 
@@ -43,8 +43,8 @@ module.exports = async (req, res) => {
       }
       // Estadísticas anónimas: solo cuenta; la huella cambia cada día y nunca se guarda la IP
       if (b === 'views' && m === 'POST') {
-        const page = body && body.page, ids = [].concat((body && body.posts) || []).filter(x => typeof x === 'string' && x.length < 60).slice(0, 50);
-        if ((!page && !ids.length) || (page && !['blog', 'landing'].includes(page))) throw fail(400, 'Datos no válidos');
+        const page = body && (body.site || ({ blog: 'b:valeria', landing: 'l:valeria' })[body.page]), ids = [].concat((body && body.posts) || []).filter(x => typeof x === 'string' && x.length < 60).slice(0, 50);
+        if ((!page && !ids.length) || (page && !/^[bl]:[a-z0-9-]{2,30}$/.test(page))) throw fail(400, 'Datos no válidos');
         const day = new Date().toISOString().slice(0, 10);
         const vid = crypto.createHash('sha256').update(String(req.headers['x-forwarded-for'] || req.socket.remoteAddress) + (req.headers['user-agent'] || '') + (process.env.AUTH_SECRET || process.env.ADMIN_PASSWORD || '') + day).digest('hex').slice(0, 12);
         const [dd, t] = await Promise.all([db.get('views_' + day, { views: {}, uniq: {} }), db.get('views_total', { views: {}, posts: {} })]);
@@ -58,20 +58,40 @@ module.exports = async (req, res) => {
 
     // ---------- Sesión ----------
     if (a === 'auth' && b === 'login' && m === 'POST') {
-      if (!passwordOk(body && body.password)) { await new Promise(r => setTimeout(r, 700)); throw fail(401, 'Contraseña incorrecta'); }
+      if (!(await passwordOk(body && body.password))) { await new Promise(r => setTimeout(r, 700)); throw fail(401, 'Contraseña incorrecta'); }
       return send(res, 200, { token: token() });
     }
 
     // ---------- API del CMS (solo la dueña) ----------
     if (!authed(req)) throw fail(401, 'No autorizado');
     if (a === 'stats' && m === 'GET') {
+      // Estadísticas del sitio seleccionado: b:<blog> o l:<landing> (los contadores viejos 'blog' y 'landing' cuentan para valeria)
+      const site = new URL(req.url, 'http://x').searchParams.get('site') || 'b:' + blog;
+      if (!/^[bl]:[a-z0-9-]{2,30}$/.test(site)) throw fail(400, 'Sitio no válido');
+      const old = { 'b:valeria': 'blog', 'l:valeria': 'landing' }[site], n = o => (o[site] || 0) + (old ? o[old] || 0 : 0);
       const days = [...Array(14)].map((_, i) => new Date(Date.now() - (13 - i) * 864e5).toISOString().slice(0, 10));
-      const [rows, t, all] = await Promise.all([Promise.all(days.map(x => db.get('views_' + x, { views: {}, uniq: {} }))), db.get('views_total', { views: {}, posts: {} }), posts(blog)]);
+      const [rows, t, all] = await Promise.all([Promise.all(days.map(x => db.get('views_' + x, { views: {}, uniq: {} }))), db.get('views_total', { views: {}, posts: {} }), site[0] === 'b' ? posts(site.slice(2)) : []]);
       return send(res, 200, {
-        days: days.map((date, i) => ({ date, blog: rows[i].views.blog || 0, landing: rows[i].views.landing || 0, visitors: (rows[i].uniq.blog || []).length })),
-        total: { blog: t.views.blog || 0, landing: t.views.landing || 0 },
+        site,
+        days: days.map((date, i) => ({ date, views: n(rows[i].views), visitors: new Set([...(rows[i].uniq[site] || []), ...(old ? rows[i].uniq[old] || [] : [])]).size })),
+        total: { views: n(t.views) },
         posts: all.filter(p => p.status === 'published').map(p => ({ id: p.id, title: p.title, views: t.posts[p.id] || 0, hearts: p.hearts || 0 })).sort((x, y) => y.views - x.views)
       });
+    }
+    if (a === 'settings') {
+      const cur = await db.get('settings', { name: 'Valeria', panelPalette: '', followSite: true });
+      if (m === 'GET') return send(res, 200, cur);
+      if (m === 'PUT') {
+        const pp = body && body.panelPalette ? String(body.panelPalette) : '';
+        if (pp && !TEMPLATES.includes(pp)) throw fail(400, 'Paleta no válida');
+        const st = { name: String((body && body.name) || '').trim().slice(0, 40) || cur.name, panelPalette: pp, followSite: !(body && body.followSite === false) };
+        await db.set('settings', st); return send(res, 200, st);
+      }
+    }
+    if (a === 'password' && m === 'PUT') {
+      if (!(await passwordOk(body && body.current))) { await new Promise(r => setTimeout(r, 700)); throw fail(403, 'La contraseña actual no es correcta'); }
+      const nx = String((body && body.next) || ''); if (nx.length < 8 || nx.length > 100) throw fail(400, 'La nueva contraseña debe tener entre 8 y 100 caracteres');
+      await setPassword(nx); return send(res, 200, { ok: true });
     }
     if (a === 'landing' && m === 'GET') return send(res, 200, await db.get('landing', defaults));
     if (a === 'landing' && m === 'PUT') { const l = cleanLanding(body); await db.set('landing', l); return send(res, 200, l); }

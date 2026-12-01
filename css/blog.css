@@ -74,3 +74,5 @@ dialog .body p{margin:0 0 14px}.ok{display:block;margin:0 auto;padding:4px 36px;
 @media(min-width:900px){.content{padding:calc(317*100cqw/1440) 9% calc(560*100cqw/1440)}.tag{width:340px;font-size:38px}.intro p{font-size:22px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(min-width:640px){.post.latest .shot img,.post.open .shot img{aspect-ratio:21/8}}
+
+.vid{margin:.6em 0}.vid iframe,.vid video{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:12px;background:#000}

@@ -8,27 +8,35 @@ const resize = (file, max, jpg) => new Promise(ok => { const r = new FileReader(
   const k = Math.min(1, max / im.width), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k;
   c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL(!jpg && file.type === 'image/png' ? 'image/png' : 'image/jpeg', .85)); }; im.src = r.result; }; r.readAsDataURL(file); });
 
-// ---- Navegación: Blog | Landing ----
-const G = { blog: ['new', 'pub', 'draft', 'look'], landing: ['about', 'languages', 'events', 'projects'], stats: ['stats'] };
+// ---- Navegación: Estadísticas | Contenido | Ajustes (el contenido depende del sitio seleccionado) ----
+const SUB = { blog: ['new', 'pub', 'draft', 'look'], landing: ['about', 'languages', 'events', 'projects'] };
+let view = { g: 'stats', v: 'stats' };
 function show(g, v) {
-  v = v || G[g][0];
+  const t = (cur() || {}).type || 'blog', list = g === 'content' ? SUB[t] : [g === 'stats' ? 'stats' : 'settings'];
+  v = list.includes(v) ? v : list[0]; view = { g, v };
   $$('#main button').forEach(b => b.classList.toggle('on', b.dataset.g === g));
-  $$('.sub').forEach(s => { s.hidden = s.dataset.sub !== g; });
+  $$('.sub').forEach(s => { s.hidden = !(g === 'content' && s.dataset.sub === t); });
   $$('.sub button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $$('.view').forEach(s => s.classList.toggle('show', s.id === 'v-' + v));
+  $('main').classList.toggle('wide', v === 'look');
   history.replaceState(null, '', '#' + g + '/' + v);
   if (g === 'stats') loadStats();
 }
 $$('#main button').forEach(b => b.onclick = () => show(b.dataset.g));
-$$('.sub button').forEach(b => b.onclick = () => show(b.closest('.sub').dataset.sub, b.dataset.v));
+$$('.sub button').forEach(b => b.onclick = () => show('content', b.dataset.v));
 $('#out').onclick = () => { sessionStorage.removeItem('mb-token'); location.reload(); };
 
 // ---- BLOG ----
 const ed = $('#text'); let rg;
-const getText = () => ed.textContent.trim() ? Rich.clean(ed.innerHTML).trim() : '';
+const getText = () => ed.textContent.trim() ? Rich.RT + Rich.clean(ed.innerHTML).trim() : '';
 document.addEventListener('selectionchange', () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) rg = s.getRangeAt(0); });
 function format(c, v) { ed.focus(); if (rg) { const s = getSelection(); s.removeAllRanges(); s.addRange(rg); } document.execCommand('styleWithCSS', false, true); document.execCommand(c, false, v); }
 $$('.tb button').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => {
+  if (b.dataset.c === 'video') {
+    const u = (prompt('Pega el enlace del video (YouTube, Vimeo o un archivo .mp4)') || '').trim(); if (!u) return;
+    if (!Rich.video(u)) return note('Ese enlace no sirve. Usa YouTube, Vimeo o un enlace https que termine en .mp4, .webm u .ogg.');
+    return format('insertHTML', `<div data-video="${esc(u)}" contenteditable="false" class="vph">▶ Video: ${esc(u)}</div><div><br></div>`);
+  }
   if (b.dataset.c !== 'link') return format(b.dataset.c);
   const u = prompt('Dirección del enlace (empieza con https://)'); if (u && /^(https?:|mailto:)/i.test(u.trim())) format('createLink', u.trim()); }; });
 $('#fcolor').oninput = e => { $('#ca').style.color = e.target.value; format('foreColor', e.target.value); };
@@ -40,7 +48,7 @@ const FLD = { Título: 'title', Descripción: 'text', Imagen: 'drop' };
 const missing = (p, full) => [!p.title && 'Título', full && !p.text && 'Descripción', full && !p.image && 'Imagen'].filter(Boolean);
 const flag = m => { $$('.bad').forEach(e => e.classList.remove('bad')); m.forEach(n => $('#' + FLD[n]).classList.add('bad')); };
 function clear() { edit = null; img = ''; $('#title').value = ''; $('#text').innerHTML = ''; $('#prev').hidden = true; $('#fname').textContent = 'Ninguna imagen seleccionada'; $('#ft').textContent = 'Nueva publicación'; $('#cancel').hidden = true; flag([]); }
-function load(p) { show('blog', 'new'); edit = p.id; img = p.image || ''; $('#title').value = p.title; $('#text').innerHTML = Rich.render(p.text); $('#prev').src = img; $('#prev').hidden = !img; $('#fname').textContent = img ? 'Imagen actual' : 'Ninguna imagen seleccionada'; $('#ft').textContent = 'Editando publicación'; $('#cancel').hidden = false; }
+function load(p) { show('content', 'new'); edit = p.id; img = p.image || ''; $('#title').value = p.title; $('#text').innerHTML = Rich.forEdit(p.text); $('#prev').src = img; $('#prev').hidden = !img; $('#fname').textContent = img ? 'Imagen actual' : 'Ninguna imagen seleccionada'; $('#ft').textContent = 'Editando publicación'; $('#cancel').hidden = false; }
 function drawPosts() {
   for (const [st, box] of [['published', '#v-pub'], ['draft', '#v-draft']]) {
     const ps = posts.filter(p => p.status === st).sort((a, b) => b.date.localeCompare(a.date));
@@ -48,14 +56,14 @@ function drawPosts() {
   }
   $('#cp').textContent = posts.filter(p => p.status === 'published').length; $('#cd').textContent = posts.filter(p => p.status === 'draft').length;
 }
-const refresh = async () => { posts = await API.req('/posts' + bq(), {}, true); drawPosts(); };
+const refresh = async () => { if (cur().type !== 'blog') return; posts = await API.req('/posts' + bq(), {}, true); drawPosts(); };
 async function submit(status) {
   const p = { title: $('#title').value.trim(), text: getText(), image: img }, m = missing(p, status === 'published');
   flag(m); if (m.length) return note('Falta completar: ' + m.join(', ') + '.');
   try {
     if (p.image.startsWith('data:')) p.image = await API.upload(p.image);
     await API.req((edit ? '/posts/' + edit : '/posts') + bq(), { method: edit ? 'PUT' : 'POST', body: { ...p, status } }, true);
-    clear(); await refresh(); show('blog', status === 'published' ? 'pub' : 'draft'); note(status === 'published' ? 'Tu publicación ya está en el blog.' : 'Borrador guardado.', 'LISTO');
+    clear(); await refresh(); show('content', status === 'published' ? 'pub' : 'draft'); note(status === 'published' ? 'Tu publicación ya está en el blog.' : 'Borrador guardado.', 'LISTO');
   } catch (e) { note(e.message); }
 }
 document.addEventListener('click', async e => {
@@ -65,7 +73,7 @@ document.addEventListener('click', async e => {
   try {
     if (a.dataset.del) { if (!confirm('¿Borrar esta publicación?')) return; await API.req('/posts/' + id + bq(), { method: 'DELETE' }, true); return refresh(); }
     const m = missing(p, true); if (m.length) { load(p); flag(m); return note('Para publicar falta: ' + m.join(', ') + '.'); }
-    await API.req('/posts/' + id + bq(), { method: 'PUT', body: { ...p, status: 'published' } }, true); await refresh(); show('blog', 'pub'); note('Tu publicación ya está en el blog.', 'LISTO');
+    await API.req('/posts/' + id + bq(), { method: 'PUT', body: { ...p, status: 'published' } }, true); await refresh(); show('content', 'pub'); note('Tu publicación ya está en el blog.', 'LISTO');
   } catch (err) { note(err.message); }
 });
 $('#file').onchange = async e => { const f = e.target.files[0]; if (!f) return; img = await resize(f, 900, true); $('#prev').src = img; $('#prev').hidden = false; $('#fname').textContent = f.name; $('#drop').classList.remove('bad'); };
@@ -115,19 +123,42 @@ $('#aboutText').oninput = e => { data.about.text = e.target.value; save(); };
 $('#aboutFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; const u = await resize(f, 700); data.about.photo = u; $('#aboutPhoto').src = u; save(); };
 
 // ---- VARIOS BLOGS Y APARIENCIA ----
-let blogs = [], blog = 'valeria';
-const bq = () => '?blog=' + encodeURIComponent(blog), cur = () => blogs.find(b => b.slug === blog) || blogs[0];
+let blogs = [], blog = 'valeria', nbTpl = 'y2k', settings = { name: 'Valeria', panelPalette: '', followSite: true };
+// Selector de plantillas y paletas con muestras de color
+const sw = t => ['accent', 'bg', 'card', 'text', 'border'].map(k => `<i style="background:${t[k]}"></i>`).join('');
+function chips(box, value, pick, none) {
+  const one = (k, n, t) => `<button type="button" class="chip${k === value ? ' sel' : ''}" data-t="${k}" aria-pressed="${k === value}"><span class="swc">${sw(t)}</span><b>${esc(n)}</b></button>`;
+  box.innerHTML = (none ? one('', 'Original (blanco, rosa y café)', { accent: '#d1538f', bg: '#ffffff', card: '#ffffff', text: '#6b4226', border: '#f6c3d9' }) : '') + Object.entries(Themes.templates).map(([k, t]) => one(k, t.name, t)).join('');
+  box.onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; chips(box, b.dataset.t, pick, none); pick(b.dataset.t); };
+}
+// El panel toma los colores del blog seleccionado (o la paleta elegida en Ajustes)
+const lum = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+function applyPanel() {
+  const c = cur(), root = document.documentElement.style;
+  const theme = settings.followSite !== false && c && c.type === 'blog' ? c.theme : settings.panelPalette ? { template: settings.panelPalette } : null;
+  ['--rosa', '--suave', '--cafe', '--cafe2', '--pbg', '--pcard', '--onacc'].forEach(k => root.removeProperty(k));
+  if (!theme || (theme.template === 'y2k' && !Object.keys(theme.tokens || {}).length)) return;
+  const t = Themes.resolve(theme);
+  [['--rosa', t.accent], ['--suave', t.border], ['--cafe', t.text], ['--cafe2', t.text], ['--pbg', t.bg], ['--pcard', t.card], ['--onacc', lum(t.accent) > .45 ? '#222' : '#fff']].forEach(([k, v]) => root.setProperty(k, v));
+}
+// Ajustes: nombre, paleta del panel y contraseña
+function drawSettings() { $('#pname').textContent = settings.name; $('#stName').value = settings.name; $('#stFollow').checked = settings.followSite !== false; chips($('#stPal'), settings.panelPalette || '', t => { settings.panelPalette = t; applyPanel(); }, true); }
+$('#stFollow').onchange = e => { settings.followSite = e.target.checked; applyPanel(); };
+$('#stSave').onclick = async () => { try { settings = await API.req('/settings', { method: 'PUT', body: { name: $('#stName').value, panelPalette: settings.panelPalette, followSite: $('#stFollow').checked } }, true); drawSettings(); applyPanel(); note('Ajustes guardados.', 'LISTO'); } catch (e) { note(e.message); } };
+$('#pwShow').onchange = e => { $('#pwCur').type = $('#pwNew').type = e.target.checked ? 'text' : 'password'; };
+$('#pwSave').onclick = async () => { try { await API.req('/password', { method: 'PUT', body: { current: $('#pwCur').value, next: $('#pwNew').value } }, true); $('#pwCur').value = $('#pwNew').value = ''; note('Contraseña cambiada. Úsala la próxima vez que entres.', 'LISTO'); } catch (e) { note(e.message); } };
+const cur = () => blogs.find(b => b.slug === blog) || blogs[0], bq = () => '?blog=' + encodeURIComponent(cur().type === 'blog' ? blog : 'valeria');
 const fill = (sel, items) => { sel.innerHTML = items.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join(''); };
 const TK = ['accent', 'bg', 'card', 'text', 'border'];
-fill($('#lkTpl'), Object.entries(Themes.templates).map(([k, t]) => [k, t.name])); fill($('#nbTpl'), Object.entries(Themes.templates).map(([k, t]) => [k, t.name]));
+fill($('#lkTpl'), Object.entries(Themes.templates).map(([k, t]) => [k, t.name]));
 fill($('#lkhf'), Themes.fonts.map(f => [f, f])); fill($('#lkbf'), Themes.fonts.map(f => [f, f]));
 function setLook(t) { TK.forEach(k => { $('#lk' + k).value = t[k]; }); $('#lkhf').value = t.headingFont; $('#lkbf').value = t.bodyFont; $('#lkr').value = t.radius; }
-const lookTheme = () => ({ template: $('#lkTpl').value, tokens: { ...Object.fromEntries(TK.map(k => [k, $('#lk' + k).value])), headingFont: $('#lkhf').value, bodyFont: $('#lkbf').value, radius: +$('#lkr').value } });
+const lookTheme = () => ({ template: $('#lkTpl').value, tokens: { ...Object.fromEntries(TK.map(k => [k, $('#lk' + k).value])), headingFont: $('#lkhf').value, bodyFont: $('#lkbf').value, radius: +$('#lkr').value }, decor });
 const preview = () => { const w = $('#lkPrev').contentWindow; if (w) w.postMessage({ type: 'theme', theme: lookTheme() }, location.origin); };
-function drawBlogs() { fill($('#blogSel'), blogs.map(b => [b.slug, b.title])); $('#blogSel').value = blog; }
+function drawBlogs() { fill($('#blogSel'), blogs.map(b => [b.slug, b.title])); $('#blogSel').value = blog; $('#seeBlog').href = cur().type === 'blog' && blog !== 'valeria' ? '/b/' + blog : '/blog.html'; }
 function drawLook() {
   const b = cur(); if (!b) return;
-  const t = Themes.resolve(b.theme); $('#lkTitle').value = b.title; $('#lkTpl').value = t.template; setLook(t);
+  const t = Themes.resolve(b.theme); $('#lkTitle').value = b.title; $('#lkTpl').value = t.template; setLook(t); decor = { bg: '', bgMode: 'cover', stickers: [], ...((b.theme && b.theme.decor) || {}) }; drawDecor();
   $('#lkOpen').href = '/b/' + b.slug; $('#lkDel').hidden = b.slug === 'valeria'; $('#lkPrev').src = '/b/' + b.slug + '?preview=1';
 }
 async function saveBlog(theme) {
@@ -137,32 +168,59 @@ async function saveBlog(theme) {
 $('#lkTpl').onchange = () => { setLook(Themes.templates[$('#lkTpl').value]); preview(); };
 $$('#v-look input[type=color], #v-look select:not(#lkTpl), #lkr').forEach(el => el.addEventListener('input', preview));
 $('#lkSave').onclick = () => saveBlog(lookTheme());
-$('#lkReset').onclick = () => saveBlog({ template: $('#lkTpl').value, tokens: {} });
+$('#lkReset').onclick = () => saveBlog({ template: $('#lkTpl').value, tokens: {}, decor });
 $('#lkDel').onclick = async () => { if (!confirm('¿Eliminar este blog y todas sus publicaciones?')) return; try { await API.req('/blogs/' + blog, { method: 'DELETE' }, true); blogs = blogs.filter(b => b.slug !== blog); blog = 'valeria'; drawBlogs(); clear(); await refresh(); drawLook(); } catch (e) { note(e.message); } };
-$('#blogSel').onchange = async e => { blog = e.target.value; clear(); drawLook(); try { await refresh(); } catch (err) { note(err.message); } };
-$('#newBlog').onclick = () => { $('#nbTitle').value = $('#nbSlug').value = ''; $('#nbErr').textContent = ''; $('#nbd').showModal(); };
+$('#blogSel').onchange = async e => { blog = e.target.value; clear(); drawBlogs(); if (cur().type === 'blog') drawLook(); applyPanel(); show(view.g, view.v); try { await refresh(); } catch (err) { note(err.message); } };
+$('#newBlog').onclick = () => { $('#nbTitle').value = $('#nbSlug').value = ''; $('#nbErr').textContent = ''; nbTpl = 'y2k'; chips($('#nbPal'), nbTpl, t => { nbTpl = t; }); $('#nbd').showModal(); };
 $('#nbTitle').oninput = e => { $('#nbSlug').value = e.target.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30); };
 $('#nbOk').onclick = async e => {
   e.preventDefault();
   try {
-    const nb = await API.req('/blogs', { method: 'POST', body: { title: $('#nbTitle').value, slug: $('#nbSlug').value, template: $('#nbTpl').value } }, true);
-    blogs.push(nb); blog = nb.slug; $('#nbd').close(); drawBlogs(); clear(); await refresh(); drawLook(); show('blog', 'look');
+    const nb = await API.req('/blogs', { method: 'POST', body: { title: $('#nbTitle').value, slug: $('#nbSlug').value, template: nbTpl } }, true);
+    blogs.splice(blogs.length - 1, 0, { type: 'blog', ...nb }); blog = nb.slug; $('#nbd').close(); drawBlogs(); clear(); await refresh(); drawLook(); applyPanel(); show('content', 'look');
   } catch (err) { $('#nbErr').textContent = err.message; }
 };
+
+// Decoración de la plantilla: imagen de fondo y stickers
+let decor = { bg: '', bgMode: 'cover', stickers: [] };
+const POS = [['tl', 'Arriba izquierda'], ['tr', 'Arriba derecha'], ['ml', 'Centro izquierda'], ['mr', 'Centro derecha'], ['bl', 'Abajo izquierda'], ['br', 'Abajo derecha']];
+function drawDecor() {
+  $('#lkBgPrev').src = decor.bg || ''; $('#lkBgPrev').hidden = !decor.bg; $('#lkBgMode').value = decor.bgMode || 'cover';
+  $('#lkSk').innerHTML = decor.stickers.map((s, i) => `<div class="row sk"><img class="thumb" src="${esc(s.src)}" alt=""><select data-sk="${i}" data-f="pos" aria-label="Posición">${POS.map(([v, l]) => `<option value="${v}"${s.pos === v ? ' selected' : ''}>${l}</option>`).join('')}</select><input type="range" min="30" max="300" value="${s.size}" data-sk="${i}" data-f="size" aria-label="Tamaño"><button type="button" data-skdel="${i}">Quitar</button></div>`).join('');
+}
+$('#lkSk').addEventListener('input', e => { const t = e.target, s = decor.stickers[t.dataset.sk]; if (s) { s[t.dataset.f] = t.dataset.f === 'size' ? +t.value : t.value; preview(); } });
+$('#lkSk').addEventListener('click', e => { const i = e.target.dataset.skdel; if (i == null) return; decor.stickers.splice(i, 1); drawDecor(); preview(); });
+const pickImg = async (file, max, jpg) => { try { return await API.upload(await resize(file, max, jpg)); } catch (e) { note(e.message); return null; } };
+$('#lkBg').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const u = await pickImg(f, 1400, true); if (u) { decor.bg = u; drawDecor(); preview(); } };
+$('#lkBgDel').onclick = () => { decor.bg = ''; drawDecor(); preview(); };
+$('#lkBgMode').addEventListener('change', e => { decor.bgMode = e.target.value; preview(); });
+$('#lkSkAdd').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (decor.stickers.length >= 6) return note('Máximo 6 stickers.'); const u = await pickImg(f, 240); if (u) { decor.stickers.push({ src: u, pos: 'tr', size: 100 }); drawDecor(); preview(); } };
 
 // ---- ESTADÍSTICAS ----
 async function loadStats() {
   try {
-    const s = await API.req('/stats' + bq(), {}, true), last = s.days[s.days.length - 1], max = Math.max(1, ...s.days.map(d => Math.max(d.blog, d.landing)));
-    const kpi = [['Vistas del blog', s.total.blog], ['Vistas de la landing', s.total.landing], ['Visitantes del blog hoy', last.visitors], ['Vistas del blog (14 días)', s.days.reduce((a, d) => a + d.blog, 0)], ['Corazones', s.posts.reduce((a, p) => a + p.hearts, 0)]];
+    const c = cur(), isBlog = c.type === 'blog', s = await API.req('/stats?site=' + encodeURIComponent(isBlog ? 'b:' + blog : 'l:valeria'), {}, true);
+    const last = s.days[s.days.length - 1], max = Math.max(1, ...s.days.map(d => d.views));
+    const kpi = [['Vistas totales', s.total.views], ['Visitantes hoy', last.visitors], ['Vistas (14 días)', s.days.reduce((a, d) => a + d.views, 0)]];
+    if (isBlog) kpi.push(['Corazones', s.posts.reduce((a, p) => a + p.hearts, 0)]);
+    $('#stTitle').textContent = 'Estadísticas de ' + c.title;
     $('#kpis').innerHTML = kpi.map(([l, v]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
-    $('#chart').innerHTML = s.days.map(d => `<div class="col" title="${d.date}: blog ${d.blog}, landing ${d.landing}"><div class="pair"><i class="b1" style="height:${d.blog / max * 100}%"></i><i class="b2" style="height:${d.landing / max * 100}%"></i></div><small>${d.date.slice(8)}/${d.date.slice(5, 7)}</small></div>`).join('');
+    $('#chart').innerHTML = s.days.map(d => `<div class="col" title="${d.date}: ${d.views} vistas"><div class="pair"><i class="b1" style="height:${d.views / max * 100}%"></i></div><small>${d.date.slice(8)}/${d.date.slice(5, 7)}</small></div>`).join('');
+    $('#topPanel').hidden = !isBlog;
     $('#topposts').innerHTML = s.posts.length ? '<table><tr><th>Publicación</th><th>Vistas</th><th>♥</th></tr>' + s.posts.map(p => `<tr><td>${esc(p.title)}</td><td>${p.views}</td><td>${p.hearts}</td></tr>`).join('') + '</table>' : '<p class="empty">Aún no hay publicaciones.</p>';
   } catch (e) { say('No se pudieron cargar las estadísticas: ' + e.message); }
 }
 try { $('#skip').checked = !!localStorage.getItem('mb-skip'); } catch (e) {}
 $('#skip').onchange = e => { try { e.target.checked ? localStorage.setItem('mb-skip', '1') : localStorage.removeItem('mb-skip'); } catch (err) {} };
 
-// ---- Arranque ----
-const [g0, v0] = location.hash.slice(1).split('/'); show(G[g0] ? g0 : 'blog', G[g0] && G[g0].includes(v0) ? v0 : undefined);
-Promise.all([API.req('/blogs', {}, true).then(l => { blogs = l; drawBlogs(); drawLook(); }), refresh(), MiBlogStore.load(true).then(d => { data = d; drawLanding(); })]).then(() => say('Conectado ✔ Los cambios se guardan en el servidor.')).catch(e => say('No se pudo cargar: ' + e.message));
+// ---- Arranque: lo primero que se ve son las estadísticas del sitio seleccionado ----
+(async () => {
+  try {
+    const [l, st] = await Promise.all([API.req('/blogs', {}, true), API.req('/settings', {}, true)]);
+    blogs = [...l.map(b => ({ type: 'blog', ...b })), { slug: '@landing', title: 'Mi landing', type: 'landing' }]; settings = st; blog = 'valeria';
+    drawBlogs(); drawLook(); drawSettings(); applyPanel();
+    const [g0, v0] = location.hash.slice(1).split('/'); show(['stats', 'content', 'settings'].includes(g0) ? g0 : 'stats', v0);
+    await Promise.all([refresh(), MiBlogStore.load(true).then(d => { data = d; drawLanding(); })]);
+    say('Conectado ✔ Los cambios se guardan en el servidor.');
+  } catch (e) { say('No se pudo cargar: ' + e.message); }
+})();
